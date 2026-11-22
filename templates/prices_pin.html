@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#24442f">
+  <title>Unlock prices</title>
+  <link rel="icon" type="image/png" href="{{ url_for('app_icon_png', size=180) }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='af_brand.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='combined.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='timesheet.css') }}">
+</head>
+<body>
+  <div class="shell">
+    <header class="topbar"><div class="brand-block"><p class="eyebrow">Cherry Dene Farm &amp; A. Farrell Contracting</p><h1>Unlock prices</h1></div></header>
+    <main class="layout">
+      <section class="panel quick-card pin-card" aria-labelledby="pin-heading">
+        <h2 id="pin-heading">🔒 Prices are hidden</h2>
+        <p class="lead">Enter the prices PIN to show prices, rates and invoices on this device for 15 minutes.</p>
+        {% if status_msg %}<div class="status error" role="alert">{{ status_msg }}</div>{% endif %}
+        <form method="post" action="{{ url_for('prices_unlock') }}">
+          <input type="hidden" name="next" value="{{ next_path }}">
+          <label for="prices-pin">PIN</label>
+          <input id="prices-pin" name="pin" type="password" inputmode="numeric" pattern="[0-9]*" minlength="4" maxlength="8" autocomplete="current-password" required autofocus>
+          <button class="primary" type="submit">Unlock prices</button>
+        </form>
+      </section>
+    </main>
+  </div>
+  <nav class="bottom-fixed-nav" aria-label="Bottom navigation">
+    <a class="bottom-nav-btn" href="javascript:history.back()"><strong aria-hidden="true">←</strong>Back</a>
+    <a class="bottom-nav-btn" href="{{ url_for('home') }}"><strong aria-hidden="true">⌂</strong>Home</a>
+    <a class="bottom-nav-btn" href="{{ url_for('settings_home') }}"><strong aria-hidden="true">⚙</strong>Settings</a>
+  </nav>
+</body>
+</html>

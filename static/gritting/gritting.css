@@ -546,3 +546,7 @@ form.no-access-box { margin-top: 10px; border-style: solid; }
 html body.gr::before { height: calc(190px + env(safe-area-inset-top, 0px)); }
 .gr input[type="time"], .gr input[type="month"] { display: block; min-width: 0; max-width: 100%; -webkit-appearance: none; appearance: none; }
 .gr input[type="date"]::-webkit-date-and-time-value, .gr input[type="datetime-local"]::-webkit-date-and-time-value, .gr input[type="time"]::-webkit-date-and-time-value, .gr input[type="month"]::-webkit-date-and-time-value { text-align: left; }
+
+/* Prices PIN: the note shown where prices are hidden */
+.prices-locked-note { margin: 6px 0; padding: 10px 14px; border-radius: 14px; background: #f6efe0; border: 1px solid rgba(182, 139, 56, 0.35); color: #5c4513; font-size: 14px; font-weight: 600; line-height: 1.4; }
+.prices-locked-note a { color: #1b3d2a; font-weight: 800; text-decoration: underline; white-space: nowrap; }

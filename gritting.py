@@ -5,6 +5,7 @@ import html
 import json
 import os
 import re
+import prices_lock
 import sqlite3
 import smtplib
 import threading
@@ -2100,6 +2101,7 @@ def parse_night(value: str, default: str = "") -> str | None:
 
 
 @bp.post("/sites/<int:site_id>/extras")
+@prices_lock.requires_prices
 def add_site_extra(site_id: int):
     """Log something the customer has added to the site: it adds to the price of every visit from the first night onward."""
     db = get_db()
@@ -3255,7 +3257,7 @@ def customers() -> str:
                     notify_emails = ?,
                     route_notes = ?,
                     service_days = ?,
-                    pricing_options = ?
+                    pricing_options = COALESCE(?, pricing_options)
                 WHERE id = ?
                 """,
                 (
@@ -3265,7 +3267,8 @@ def customers() -> str:
                     values["site_emails"],
                     request.form["route_notes"].strip(),
                     serialize_service_days(selected_days or DAY_KEYS),
-                    serialize_pricing_options(pricing_options_from_form(request.form)),
+                    # Without the prices PIN the prices were not on the form, so the saved ones are kept.
+                    None if prices_lock.prices_hidden() else serialize_pricing_options(pricing_options_from_form(request.form)),
                     site_id,
                 ),
             )
@@ -4324,6 +4327,7 @@ def email_monthly_summary() -> Any:
 
 
 @bp.route("/monthly-summary/export")
+@prices_lock.requires_prices
 def export_monthly_summary() -> Response:
     start_year, month_value = summary_selection()
     if month_value:
@@ -4374,5 +4378,17 @@ def register(flask_app: Any, data_root: Any = None) -> None:
         configure(data_root)
     _flask_app = flask_app
     flask_app.jinja_env.filters.update(TEMPLATE_FILTERS)
+    # Pages show £ •••• for money unless this device has unlocked prices with the PIN (emails and exports are unaffected).
+    for name in ("currency_display", "price_plus_vat_display"):
+        flask_app.jinja_env.filters[name] = prices_lock.money(TEMPLATE_FILTERS[name])
+    flask_app.jinja_env.filters["extras_summary"] = lambda raw: (
+        ", ".join(f"{item['description']} {prices_lock.MASK}" for item in load_extras_items(raw)) if prices_lock.prices_hidden() else extras_summary(raw)
+    )
+    flask_app.jinja_env.filters["pricing_for_viewer"] = lambda options: (
+        [{key: value for key, value in option.items() if key != "amount"} for option in (options or [])] if prices_lock.prices_hidden() else options
+    )
+    flask_app.jinja_env.filters["pricing_options_display"] = lambda raw: (
+        (", ".join(f"{option['label']} ({prices_lock.MASK})" for option in load_pricing_options(raw)) or "No pricing options set") if prices_lock.prices_hidden() else pricing_options_display(raw)
+    )
     flask_app.teardown_appcontext(close_db)
     flask_app.register_blueprint(bp)

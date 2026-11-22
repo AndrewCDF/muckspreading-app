@@ -10,7 +10,9 @@
   const fieldRows = document.getElementById('field-rows');
   const settings = window.BEET_SETTINGS;
   const preview = document.getElementById('escalator-preview');
-  const money = value => `£${Number(value).toFixed(2)}`;
+  // Without the prices PIN the server leaves every price out, and money shows as £ ••••.
+  const pricesHidden = Boolean(window.BEET_PRICES_HIDDEN);
+  const money = value => (pricesHidden ? '£ ••••' : `£${Number(value).toFixed(2)}`);
   let entries = [];
   let current = null;
   let dirty = false;
@@ -37,9 +39,11 @@
     return `All contracting charges are worked at ${ppl}ppl. We absorb any diesel price fluctuation within ${trim(pct)}% (up to ${trim(base * (1 + pct / 100) * 100)}ppl). Above that, a surcharge is added on the rise above ${trim(base * (1 + pct / 100) * 100)}ppl.`;
   }
   function showTerms() {
+    if (pricesHidden) return;
     document.getElementById('escalator-terms').textContent = termsText();
   }
   function updatePreview() {
+    if (pricesHidden) return;
     const harvester = parseFloat(form.elements.diesel_used.value);
     const tractor = parseFloat(form.elements.tractor_diesel.value) || 0;
     const litres = harvester + tractor;
@@ -186,6 +190,7 @@
       heading.textContent = entry.field ? `${entry.customer} · ${entry.field}` : entry.customer;
       const info = document.createElement('p');
       const priceText = !entry.priced ? 'diesel price needed'
+        : pricesHidden ? 'priced · surcharge £ ••••'
         : Number(entry.escalator) > 0 ? `surcharge ${money(entry.escalator)} total` + (entry.escalator_per_ha ? ` (about ${money(entry.escalator_per_ha)} per ha)` : '')
         : 'no surcharge';
       info.textContent = `${formatDate(entry.job_date)} · ${entry.area ? entry.area + ' ha · ' : ''}${entry.tractor_diesel ? `${entry.diesel_used} L harvester + ${entry.tractor_diesel} L tractor` : `${entry.diesel_used} litres`} · `;
@@ -254,7 +259,7 @@
   }
   function fill(entry) {
     current = entry;
-    for (const field of fieldNames) form.elements[field].value = entry ? entry[field] : (field === 'job_date' ? today() : '');
+    for (const field of fieldNames) form.elements[field].value = entry ? (entry[field] ?? '') : (field === 'job_date' ? today() : '');
     form.elements.invoiced.checked = Boolean(entry && entry.invoiced);
     setFieldRows(entry ? entry.fields : []);
     updateFieldOptions();

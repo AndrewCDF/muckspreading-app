@@ -1,3 +1,4 @@
+import testing_env  # noqa: F401  (tests start with no prices PIN)
 import csv
 import json
 import os

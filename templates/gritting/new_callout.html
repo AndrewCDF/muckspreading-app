@@ -74,7 +74,7 @@
                   <strong>{{ site.customer_name }} · {{ site.site_name }}</strong>
                   <span class="muted">{{ site.email or "No email set" }} · {{ site.service_days|service_days_display }}</span>
                   {% if site.pricing_options_list %}
-                    <select name="pricing_label_{{ site.id }}" class="bulk-pricing" data-pricing='{{ site.pricing_options_list|tojson }}'>
+                    <select name="pricing_label_{{ site.id }}" class="bulk-pricing" data-pricing='{{ site.pricing_options_list|pricing_for_viewer|tojson }}'>
                       <option value="">Choose pricing</option>
                       {% for option in site.pricing_options_list %}
                         <option value="{{ option.label }}" {% if option.label == site.suggested_pricing_label %}selected{% endif %}>
@@ -131,7 +131,7 @@
                 data-contact="{{ site.contact_name }}"
                 data-email="{{ site.email or '' }}"
                 data-site="{{ site.name }}"
-                data-pricing='{{ site.pricing_options_list|tojson }}'
+                data-pricing='{{ site.pricing_options_list|pricing_for_viewer|tojson }}'
                 data-suggested-pricing='{{ site.suggested_pricing_label }}'
               >
                 {{ site.customer_name }} · {{ site.name }}
@@ -375,8 +375,8 @@
       pricingOptions.forEach((pricingOption) => {
         const optionElement = document.createElement("option");
         optionElement.value = pricingOption.label;
-        const netAmount = Number(pricingOption.amount);
-        optionElement.textContent = `${pricingOption.label} · £${netAmount.toFixed(2)}`;
+        // Without the prices PIN the amount is left out of the page, so only the price name shows.
+        optionElement.textContent = pricingOption.amount == null ? `${pricingOption.label} · £ ••••` : `${pricingOption.label} · £${Number(pricingOption.amount).toFixed(2)}`;
         if (pricingOption.label === suggestedPricing) {
           optionElement.selected = true;
         }

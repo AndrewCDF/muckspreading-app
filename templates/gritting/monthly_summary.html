@@ -29,6 +29,7 @@
     </nav>
   </section>
 
+  {% if prices_hidden() %}{{ prices_locked_note("Money figures are hidden.") }}{% endif %}
   <section class="stats-grid">
     <article class="stat-card">
       <p>Total jobs</p>
@@ -67,11 +68,12 @@
         </div>
       </div>
       <div class="month-breakdown">
-        {% set busiest = month_breakdown|map(attribute='net')|max if month_breakdown else 0 %}
+        {% set measure = 'jobs' if prices_hidden() else 'net' %}{# without the PIN the bars follow job counts, not money #}
+        {% set busiest = month_breakdown|map(attribute=measure)|max if month_breakdown else 0 %}
         {% for month in month_breakdown %}
           <a class="month-row {% if not month.jobs %}is-empty{% endif %}" href="{{ url_for('gritting.monthly_summary', season=start_year, month=month.value) }}">
             <span class="month-row-name">{{ month.label }}</span>
-            <span class="month-row-bar" aria-hidden="true"><i style="width: {{ ((month.net / busiest * 100) if busiest else 0)|round(1) }}%"></i></span>
+            <span class="month-row-bar" aria-hidden="true"><i style="width: {{ ((month[measure] / busiest * 100) if busiest else 0)|round(1) }}%"></i></span>
             <span class="month-row-figures"><strong>{{ month.net|currency_display }}</strong><small>{{ month.jobs }} job{% if month.jobs != 1 %}s{% endif %} · {{ month.completed }} done</small></span>
           </a>
         {% endfor %}

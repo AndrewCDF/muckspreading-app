@@ -33,13 +33,19 @@
               <label>Area (ha) (optional)<input name="area" type="number" min="0" step="0.01" inputmode="decimal"></label>
               <label>Harvester Diesel Used (litres)<input name="diesel_used" type="number" min="0" step="0.1" inputmode="decimal" required></label>
               <label>Tractor Diesel Used (litres) (optional)<input name="tractor_diesel" type="number" min="0" step="0.1" inputmode="decimal"></label>
+              {% if prices_hidden() %}
+              <div class="beet-price-locked"><input name="diesel_price" type="hidden"><span class="field-list-label">Diesel Price (£ per litre)</span>{{ prices_locked_note("The diesel price is hidden.") }}</div>
+              {% else %}
               <label>Diesel Price (£ per litre)<input name="diesel_price" type="number" min="0" step="0.001" inputmode="decimal" placeholder="Leave blank until priced"></label>
+              {% endif %}
               <label class="full-width invoiced-check"><input name="invoiced" type="checkbox"> Invoiced — tick once this job has been invoiced</label>
+              {% if not prices_hidden() %}
               <div class="terms-note full-width">
                 <p class="terms-label">Wording for this job's invoice</p>
                 <p id="escalator-terms"></p>
               </div>
               <p class="escalator-box full-width" id="escalator-preview" aria-live="polite"></p>
+              {% endif %}
             </div>
           </fieldset>
           <div class="maintenance-actions">
@@ -64,7 +70,7 @@
     <a class="bottom-nav-btn" href="{{ url_for('home') }}"><strong aria-hidden="true">⌂</strong>Home</a>
     <a class="bottom-nav-btn" href="{{ url_for('settings_home') }}#beet"><strong aria-hidden="true">⚙</strong>Settings</a>
   </nav>
-  <script>window.BEET_FIELD_MAP = {{ field_map|tojson }}; window.BEET_SETTINGS = {{ settings|tojson }}; window.BEET_DEFAULT_PRICE = {{ default_price }};</script>
+  <script>window.BEET_FIELD_MAP = {{ field_map|tojson }}; window.BEET_SETTINGS = {{ settings|tojson }}; window.BEET_DEFAULT_PRICE = {{ default_price }}; window.BEET_PRICES_HIDDEN = {{ 'true' if prices_hidden() else 'false' }};</script>
   <script src="{{ url_for('static', filename='beet.js') }}"></script>
 </body>
 </html>

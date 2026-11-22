@@ -19,6 +19,12 @@
 {% endmacro %}
 
 {% macro price_rows(fields, event_names) %}
+  {% if prices_hidden() %}
+  <div class="full-width price-list">
+    <span class="field-label">Prices ex VAT</span>
+    {{ prices_locked_note("Prices are hidden. Saving keeps the prices already set.") }}
+  </div>
+  {% else %}
   <div class="full-width price-list">
     <span class="field-label">Prices ex VAT</span>
     <p class="muted">Tick the call-out days each price applies on, the same as service days (a Saturday call-out is Saturday night). A site that runs 7 days a week can have a price per day, or one price with every day ticked. Pick a special date (a match day, say) to use a price on those dates instead.</p>
@@ -44,6 +50,7 @@
     </div>
     <button type="button" class="button subtle price-add">＋ Add another price</button>
   </div>
+  {% endif %}
 {% endmacro %}
 
 {% macro contact_list(contacts) %}
@@ -208,7 +215,7 @@
                           <div class="extra-item extra-{{ extra.state }}">
                             <p>
                               <strong>{{ extra.description }}</strong>
-                              <span class="extra-amount">{{ '+' if extra.amount >= 0 else '-' }}£{{ '%.2f'|format(extra.amount|abs) }} per visit</span>
+                              <span class="extra-amount">{% if prices_hidden() %}{{ prices_mask }}{% else %}{{ '+' if extra.amount >= 0 else '-' }}£{{ '%.2f'|format(extra.amount|abs) }}{% endif %} per visit</span>
                             </p>
                             <p class="job-meta">
                               From the night of {{ extra.effective_from|date_display }}{% if extra.effective_to %} to the night of {{ extra.effective_to|date_display }}{% else %}, ongoing{% endif %}
@@ -230,6 +237,7 @@
                         {% endfor %}
                       </div>
                     {% endif %}
+                    {% if prices_hidden() %}{{ prices_locked_note("Unlock prices to add an extra.") }}{% else %}
                     <form method="post" action="{{ url_for('gritting.add_site_extra', site_id=row.site_id) }}" class="form-grid extra-add-form">
                       <label class="full-width">
                         What was added
@@ -249,6 +257,7 @@
                       </label>
                       <button class="button primary" type="submit">Add extra</button>
                     </form>
+                    {% endif %}
                   </div>
                 {% else %}
                   <p><strong>Site</strong>: No site added yet for this customer.</p>

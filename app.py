@@ -27,6 +27,7 @@ from xml.sax.saxutils import escape as xml_escape
 from email.utils import parseaddr
 from settings_workbook import Workbook, active as settings_row_active
 import gritting
+import prices_lock
 import weather
 
 
@@ -38,6 +39,9 @@ TIMESHEET_COMPANIES = ["Cherry Dene Farm Ltd.", "A. Farrell Contracting Ltd."]
 DATA_DIR = os.path.join(APP_ROOT, "data")
 gritting.register(app, os.path.join(DATA_DIR, "gritting"))
 weather.register(app)
+prices_lock.configure(lambda: DATA_DIR)  # looked up each time, so tests can use their own folder
+app.jinja_env.globals.update(prices_lock.template_globals())
+requires_prices = prices_lock.requires_prices
 JOBS_PATH = os.path.join(DATA_DIR, "jobs.ndjson")
 CUSTOMERS_PATH = os.path.join(DATA_DIR, "customers.json")
 FARMS_PATH = os.path.join(DATA_DIR, "farms.json")
@@ -2749,7 +2753,9 @@ ADMIN_HTML = """
                   </div>
                   <div>
                     <label for="customer_rate_{{ loop.index }}">Rate Per Ton</label>
+                    {% if prices_hidden() %}{{ prices_locked_note("Rate hidden.") }}{% else %}
                     <input id="customer_rate_{{ loop.index }}" name="rate_per_ton" type="number" inputmode="decimal" min="0" step="0.01" value="{{ customer.rate_per_ton_text }}" placeholder="0.00">
+                    {% endif %}
                   </div>
                 </div>
                 <div class="actions-inline">
@@ -2757,7 +2763,7 @@ ADMIN_HTML = """
                 </div>
                 <div class="customer-meta-summary">
                   <div>Email: {{ customer.customer_email or 'Not set' }}</div>
-                  <div>Rate: {{ customer.rate_per_ton_label or 'Not set' }}</div>
+                  <div>Rate: {% if prices_hidden() %}{{ prices_mask }}{% else %}{{ customer.rate_per_ton_label or 'Not set' }}{% endif %}</div>
                 </div>
               </form>
                             <details class="customer-meta-form admin-action-group">
@@ -2807,8 +2813,12 @@ ADMIN_HTML = """
                                         <div><label>Address Line 2</label><input name="address_line_2" type="text" value="{{ record.address_line_2 }}"></div>
                                         <div><label>Town</label><input name="town" type="text" value="{{ record.town }}"></div>
                                         <div><label>Postcode</label><input name="postcode" type="text" value="{{ record.postcode }}"></div>
+                                        {% if prices_hidden() %}
+                                        <div><label>Rate Per Ton / VAT Rate</label>{{ prices_locked_note("Rates hidden.") }}</div>
+                                        {% else %}
                                         <div><label>Rate Per Ton</label><input name="rate_per_ton" type="number" min="0" step="0.01" value="{{ record.rate_per_ton }}"></div>
                                         <div><label>VAT Rate</label><input name="vat_rate" type="number" min="0" step="0.01" value="{{ record.vat_rate }}"></div>
+                                        {% endif %}
                                         <div><label>Active</label><select name="active"><option value="1" {% if record.active|string in ['1', 'True', 'true'] %}selected{% endif %}>Yes</option><option value="0" {% if record.active|string in ['0', 'False', 'false'] %}selected{% endif %}>No</option></select></div>
                                         <div><label>Muck Type</label><input name="muck_type" type="text" value="{{ record.muck_type }}"></div>
                                     </div>
@@ -3446,6 +3456,47 @@ SETTINGS_HTML = """
     <section class="card settings-section" id="general" aria-labelledby="general-heading">
       <p class="settings-eyebrow">Whole app</p>
       <h2 id="general-heading">General</h2>
+      <details class="settings-box" id="prices-pin" {% if request.args.get('prices') %}open{% endif %}>
+        <summary><span>Prices PIN</span><small>{% if not prices_pin_set() %}Not set: everyone can see prices{% elif prices_hidden() %}Prices hidden on this device{% else %}Prices unlocked on this device for {{ (prices_seconds_left() // 60) + 1 }} min{% endif %}</small></summary>
+        <div class="settings-box-body">
+          {% if not prices_pin_set() %}
+            <p class="copy">Set a PIN to hide every price, rate and invoice in the app. Anyone without the PIN sees £ •••• instead. Once you enter the PIN on a device, prices show there for 15 minutes.</p>
+            <form method="post" action="{{ url_for('prices_pin') }}">
+              <input type="hidden" name="action" value="set">
+              <div class="form-grid">
+                <div class="field"><label for="prices_new_pin">Choose a PIN (4–8 digits)</label><input id="prices_new_pin" name="new_pin" type="password" inputmode="numeric" pattern="[0-9]*" minlength="4" maxlength="8" autocomplete="new-password" required></div>
+                <div class="field"><label for="prices_confirm_pin">Confirm PIN</label><input id="prices_confirm_pin" name="confirm_pin" type="password" inputmode="numeric" pattern="[0-9]*" minlength="4" maxlength="8" autocomplete="new-password" required></div>
+              </div>
+              <div class="actions"><button class="button button-primary" type="submit">Set prices PIN</button></div>
+            </form>
+          {% elif prices_hidden() %}
+            <p class="copy">Prices are hidden on this device. Enter the PIN to show them for 15 minutes, or to change or remove the PIN.</p>
+            <div class="actions"><a class="button button-primary" href="{{ prices_unlock_url(url_for('settings_home', prices=1) ~ '#prices-pin') }}">🔒 Unlock prices</a></div>
+          {% else %}
+            <p class="copy">Prices are showing on this device for {{ (prices_seconds_left() // 60) + 1 }} more minutes, then they hide again by themselves.</p>
+            <form method="post" action="{{ url_for('prices_lock_now') }}">
+              <input type="hidden" name="next" value="{{ url_for('settings_home', prices=1) }}#prices-pin">
+              <div class="actions"><button class="button button-primary" type="submit">🔓 Lock prices now</button></div>
+            </form>
+            <form method="post" action="{{ url_for('prices_pin') }}">
+              <input type="hidden" name="action" value="change">
+              <div class="form-grid">
+                <div class="field"><label for="prices_current_pin">Current PIN</label><input id="prices_current_pin" name="current_pin" type="password" inputmode="numeric" pattern="[0-9]*" minlength="4" maxlength="8" autocomplete="current-password" required></div>
+                <div class="field"><label for="prices_change_pin">New PIN</label><input id="prices_change_pin" name="new_pin" type="password" inputmode="numeric" pattern="[0-9]*" minlength="4" maxlength="8" autocomplete="new-password" required></div>
+                <div class="field"><label for="prices_change_confirm">Confirm new PIN</label><input id="prices_change_confirm" name="confirm_pin" type="password" inputmode="numeric" pattern="[0-9]*" minlength="4" maxlength="8" autocomplete="new-password" required></div>
+              </div>
+              <div class="actions"><button class="button" type="submit">Change PIN</button></div>
+            </form>
+            <form method="post" action="{{ url_for('prices_pin') }}" onsubmit="return window.confirm('Remove the prices PIN? Everyone will be able to see prices.');">
+              <input type="hidden" name="action" value="remove">
+              <div class="form-grid">
+                <div class="field"><label for="prices_remove_pin">Current PIN</label><input id="prices_remove_pin" name="current_pin" type="password" inputmode="numeric" pattern="[0-9]*" minlength="4" maxlength="8" autocomplete="current-password" required></div>
+              </div>
+              <div class="actions"><button class="button" type="submit">Remove PIN</button></div>
+            </form>
+          {% endif %}
+        </div>
+      </details>
       <details class="settings-box">
         <summary><span>Email sending account</span><small>Used for invoices, muck spreading summaries and timesheets</small></summary>
         <div class="settings-box-body">
@@ -3568,8 +3619,9 @@ SETTINGS_HTML = """
       <p class="settings-eyebrow">Sugar beet</p>
       <h2 id="beet-heading">Sugar beet</h2>
       <details class="settings-box">
-        <summary><span>Diesel escalator</span><small>Base £{{ '%.3f' % beet_settings.base_price }} per litre · surcharge from a {{ '%g' % beet_settings.trigger_pct }}% rise</small></summary>
+        <summary><span>Diesel escalator</span><small>{% if prices_hidden() %}🔒 Prices hidden{% else %}Base £{{ '%.3f' % beet_settings.base_price }} per litre · surcharge from a {{ '%g' % beet_settings.trigger_pct }}% rise{% endif %}</small></summary>
         <div class="settings-box-body">
+          {% if prices_hidden() %}{{ prices_locked_note("The diesel escalator is hidden.") }}{% else %}
           <p class="copy">New beet jobs use these figures. Saved jobs keep the figures they were recorded with.</p>
           <form id="beet-settings-form">
             <div class="form-grid">
@@ -3579,6 +3631,7 @@ SETTINGS_HTML = """
             <div class="actions"><button class="button button-primary" type="submit">Save diesel escalator</button></div>
             <div class="hint" id="beet-settings-status" role="status" aria-live="polite"></div>
           </form>
+          {% endif %}
         </div>
       </details>
     </section>
@@ -3872,6 +3925,7 @@ def sync_workbook_customers(names):
 
 
 def save_workbook_customer(name, email, rate, row_number, field_values):
+    keep_rate = rate is None  # None keeps the saved rate (prices were hidden when the form was shown)
     rate = str(rate or "").strip()
     if rate:
         try:
@@ -3891,7 +3945,7 @@ def save_workbook_customer(name, email, rate, row_number, field_values):
             for key, value in {"customer_name": name, "active": "1", "vat_rate": "20"}.items():
                 if key in headers:
                     result[-1][headers.index(key)] = value
-        values = {"email": str(email or "").strip(), "rate_per_ton": rate}
+        values = {"email": str(email or "").strip()} if keep_rate else {"email": str(email or "").strip(), "rate_per_ton": rate}
         values.update(field_values or {})
         for index in matches:
             result[index].extend([""] * max(0, len(headers) - len(result[index])))
@@ -4386,6 +4440,8 @@ def save_customer_master_customer_details(customer_name, customer_email, rate_pe
         return save_workbook_customer(customer_name, normalized_email, rate_per_ton_text, row_number, normalized_field_values)
     if not os.path.exists(CUSTOMER_MASTER_XLSX_PATH):
         return False, "customer_master.xlsx could not be found"
+    if rate_per_ton_text is None:
+        return False, "Unlock prices to save this customer."
 
     normalized_rate = str(rate_per_ton_text or "").strip()
     if normalized_rate:
@@ -9653,7 +9709,7 @@ def build_context(invoice_form=None, invoice_preview=None, status_msg_override=N
         "all_farms_json": json.dumps(farms),
         "all_fields_json": json.dumps(all_fields),
         "customer_farm_map_json": json.dumps(customer_farm_map),
-        "customer_rate_map_json": json.dumps(customer_rate_map),
+        "customer_rate_map_json": json.dumps(customer_rate_map if prices_lock.prices_visible() else {}),
         "customer_invoice_from_map_json": json.dumps(customer_invoice_from_map),
         "field_map_json": json.dumps(field_map),
         "recent_jobs": recent_jobs,
@@ -10303,6 +10359,16 @@ def beet_row(row):
     return entry
 
 
+BEET_MONEY_KEYS = ("diesel_price", "base_price", "trigger_pct", "surcharge_total", "surcharge_per_ha", "escalator", "escalator_per_ha")
+
+
+def beet_for_viewer(entry):
+    """A beet job as this device may see it: without the PIN, every price and surcharge is left out."""
+    if prices_lock.prices_visible():
+        return entry
+    return {key: value for key, value in entry.items() if key not in BEET_MONEY_KEYS}
+
+
 def load_beet_jobs():
     connection = beet_connection()
     try:
@@ -10324,10 +10390,12 @@ def beet_home():
             if customer and field and field not in field_map.setdefault(customer, []):
                 field_map[customer].append(field)
     customers.sort(key=lambda value: value.lower())
-    return render_template("beet.html", customers=customers, field_map=field_map, settings=beet_settings(), default_price=BEET_DEFAULT_DIESEL_PRICE)
+    hidden = prices_lock.prices_hidden()
+    return render_template("beet.html", customers=customers, field_map=field_map, settings={} if hidden else beet_settings(), default_price=0 if hidden else BEET_DEFAULT_DIESEL_PRICE)
 
 
 @app.route("/api/beet/settings", methods=["GET", "POST"])
+@requires_prices
 def beet_settings_api():
     if request.method == "GET":
         return jsonify(settings=beet_settings())
@@ -10356,7 +10424,7 @@ def beet_settings_api():
 @app.route("/api/beet/<int:entry_id>", methods=["PUT"])
 def beet_jobs(entry_id=None):
     if request.method == "GET":
-        response = jsonify(entries=load_beet_jobs())
+        response = jsonify(entries=[beet_for_viewer(entry) for entry in load_beet_jobs()])
         response.headers["Cache-Control"] = "no-store"
         return response
     payload = request.get_json(silent=True)
@@ -10414,6 +10482,15 @@ def beet_jobs(entry_id=None):
     invoiced = payload.get("invoiced", False)
     if not isinstance(invoiced, bool):
         return jsonify(error="Invalid sugar beet field: invoiced"), 400
+    if prices_lock.prices_hidden():  # the price was not shown, so keep the saved one (a new job is priced later)
+        values["diesel_price"] = ""
+        if entry_id is not None:
+            connection = beet_connection()
+            try:
+                saved = connection.execute("SELECT diesel_price FROM beet_jobs WHERE id=?", (entry_id,)).fetchone()
+            finally:
+                connection.close()
+            values["diesel_price"] = saved["diesel_price"] if saved else ""
     if invoiced and not values["diesel_price"]:
         return jsonify(error="Add the diesel price before marking a job as invoiced."), 400
     if entry_id is not None and type(payload.get("version")) is not int:
@@ -10456,7 +10533,7 @@ def beet_jobs(entry_id=None):
                 figures = (before["surcharge_total"], before["surcharge_per_ha"])
             connection.execute("UPDATE beet_jobs SET surcharge_total=?, surcharge_per_ha=? WHERE id=?", figures + (entry_id,))
             row = beet_row(connection.execute("SELECT * FROM beet_jobs WHERE id=?", (entry_id,)).fetchone())
-        return jsonify(entry=row), 201 if request.method == "POST" else 200
+        return jsonify(entry=beet_for_viewer(row)), 201 if request.method == "POST" else 200
     finally:
         connection.close()
 
@@ -10927,12 +11004,14 @@ def timesheet_entries(entry_id=None):
 
 
 @app.route("/invoice")
+@requires_prices
 def invoice_home():
     ensure_data_dir()
     return render_template_string(HTML, **build_context(invoice_page=True))
 
 
 @app.route("/invoice/history")
+@requires_prices
 def invoice_history():
     ensure_data_dir()
     return render_template_string(
@@ -11017,6 +11096,7 @@ def rebuild_and_archive_history_invoice(history_row, ledger_index):
 
 
 @app.route("/invoice/history/<int:ledger_index>/edit")
+@requires_prices
 def invoice_history_edit(ledger_index):
     ensure_data_dir()
     history_row, actual_index, _ = invoice_history_row_at(ledger_index)
@@ -11035,6 +11115,7 @@ def invoice_history_edit(ledger_index):
 
 
 @app.route("/invoice/history/<int:ledger_index>/show")
+@requires_prices
 def invoice_history_show_pdf(ledger_index):
     ensure_data_dir()
     history_row, actual_index, _ = invoice_history_row_at(ledger_index)
@@ -11049,6 +11130,7 @@ def invoice_history_show_pdf(ledger_index):
 
 
 @app.route("/invoice/history/<int:ledger_index>/download.pdf")
+@requires_prices
 def invoice_history_download_pdf(ledger_index):
     ensure_data_dir()
     history_row, actual_index, _ = invoice_history_row_at(ledger_index)
@@ -11063,6 +11145,7 @@ def invoice_history_download_pdf(ledger_index):
 
 
 @app.route("/invoice/history/<int:ledger_index>/download")
+@requires_prices
 def invoice_history_download_xlsx(ledger_index):
     ensure_data_dir()
     history_row, actual_index, _ = invoice_history_row_at(ledger_index)
@@ -11104,6 +11187,65 @@ def settings_home():
         status_msg=str(request.args.get("msg", "") or "").strip(),
         status_ok=str(request.args.get("ok", "1")) == "1",
     )
+
+
+@app.route("/prices/unlock", methods=["GET", "POST"])
+def prices_unlock():
+    next_path = prices_lock.safe_next(request.values.get("next"), url_for("home"))
+    if not prices_lock.pin_is_set():
+        return redirect(next_path)
+    if request.method == "GET":
+        if prices_lock.prices_visible():
+            return redirect(next_path)
+        return render_template("prices_pin.html", next_path=next_path, status_msg="")
+    wait = prices_lock.wait_seconds()
+    if wait:
+        return render_template("prices_pin.html", next_path=next_path, status_msg="Too many wrong PINs. Try again in %s seconds." % wait), 429
+    if not prices_lock.check_pin(str(request.form.get("pin", "") or "").strip()):
+        wait = prices_lock.record_failure()
+        message = "Too many wrong PINs. Try again in %s seconds." % wait if wait else "Wrong PIN. Try again."
+        return render_template("prices_pin.html", next_path=next_path, status_msg=message), 403
+    prices_lock.unlock_session()
+    return redirect(next_path)
+
+
+@app.route("/prices/lock", methods=["POST"])
+def prices_lock_now():
+    prices_lock.lock_session()
+    return redirect(prices_lock.safe_next(request.form.get("next"), url_for("home")))
+
+
+@app.route("/prices/pin", methods=["POST"])
+def prices_pin():
+    back = url_for("settings_home", prices=1) + "#prices-pin"
+    action = str(request.form.get("action", "") or "")
+    new_pin = str(request.form.get("new_pin", "") or "").strip()
+    confirmation = str(request.form.get("confirm_pin", "") or "").strip()
+    current = str(request.form.get("current_pin", "") or "").strip()
+    fail = lambda message: redirect(url_for("settings_home", prices=1, ok=0, msg=message) + "#prices-pin")
+    if action == "set":
+        if prices_lock.pin_is_set():
+            return fail("A prices PIN is already set. Unlock prices to change it.")
+    elif action in ("change", "remove"):
+        if prices_lock.prices_hidden():
+            return fail("Unlock prices first.")
+        if not prices_lock.check_pin(current):
+            prices_lock.record_failure()
+            return fail("The current PIN is wrong.")
+        if action == "remove":
+            prices_lock.save_pin(None)
+            prices_lock.lock_session()
+            return redirect(url_for("settings_home", prices=1, ok=1, msg="Prices PIN removed. Everyone can see prices.") + "#prices-pin")
+    else:
+        return redirect(back)
+    if not prices_lock.PIN_PATTERN.fullmatch(new_pin):
+        return fail("Choose a PIN of 4 to 8 digits.")
+    if new_pin != confirmation:
+        return fail("The two PINs do not match.")
+    prices_lock.save_pin(new_pin)
+    prices_lock.unlock_session()
+    message = "Prices PIN changed." if action == "change" else "Prices PIN set. Prices are now hidden unless the PIN is entered."
+    return redirect(url_for("settings_home", prices=1, ok=1, msg=message) + "#prices-pin")
 
 
 @app.route("/settings/save", methods=["POST"])
@@ -11157,6 +11299,7 @@ def settings_save():
 
 
 @app.route("/invoice/mark-existing", methods=["POST"])
+@requires_prices
 def invoice_mark_existing():
     ensure_data_dir()
     customer = clean_name(request.form.get("customer"))
@@ -11173,6 +11316,7 @@ def invoice_mark_existing():
 
 
 @app.route("/invoice/unmark-from-date", methods=["POST"])
+@requires_prices
 def invoice_unmark_from_date():
     ensure_data_dir()
     customer = clean_name(request.form.get("customer"))
@@ -11246,6 +11390,8 @@ def admin_save_customer_details():
     )
     customer_email = str(request.form.get("customer_email", "") or "").strip()
     rate_per_ton = str(request.form.get("rate_per_ton", "") or "").strip()
+    if prices_lock.prices_hidden():
+        rate_per_ton = None  # the rate was not shown, so keep the saved one
     ok, message = save_customer_master_customer_details(customer, customer_email, rate_per_ton)
     if not ok:
         return redirect(url_for("admin_home", ok=0, msg=message))
@@ -11270,10 +11416,13 @@ def admin_save_customer_master_row():
         "active": "1" if request.form.get("active") == "1" else "0",
         "muck_type": clean_name(request.form.get("muck_type")),
     }
+    if prices_lock.prices_hidden():  # the rates were not shown, so keep the saved ones
+        field_values.pop("rate_per_ton")
+        field_values.pop("vat_rate")
     ok, message = save_customer_master_customer_details(
         customer_name,
         field_values["email"],
-        field_values["rate_per_ton"],
+        field_values.get("rate_per_ton"),
         row_number=row_number,
         field_values=field_values,
     )
@@ -11947,7 +12096,10 @@ def admin_delete_muck_type():
 
 @app.route("/api/jobs")
 def jobs_api():
-    return jsonify({"ok": True, "jobs": load_jobs()})
+    jobs = load_jobs()
+    if prices_lock.prices_hidden():
+        jobs = [{key: value for key, value in job.items() if key not in ("rate_per_ton", "vat_rate")} for job in jobs]
+    return jsonify({"ok": True, "jobs": jobs})
 
 
 @app.route("/api/customers")
@@ -12011,6 +12163,7 @@ def monthly_email_send_now_api():
 
 
 @app.route("/invoice/preview.pdf", methods=["POST"])
+@requires_prices
 def invoice_preview_pdf():
     ensure_data_dir()
     invoice_form = invoice_form_from_request(request)
@@ -12025,6 +12178,7 @@ def invoice_preview_pdf():
 
 
 @app.route("/invoice/preview.xlsx", methods=["POST"])
+@requires_prices
 def invoice_preview_xlsx():
     ensure_data_dir()
     invoice_form = invoice_form_from_request(request)
@@ -12041,6 +12195,7 @@ def invoice_preview_xlsx():
 
 
 @app.route("/invoice/send", methods=["POST"])
+@requires_prices
 def invoice_create_and_send():
     ensure_data_dir()
     config = load_email_config()
@@ -12304,6 +12459,7 @@ def daily_backup_worker():
 
 
 @app.route("/backup/export.zip")
+@requires_prices
 def backup_export_zip():
     output = io.BytesIO()
     write_whole_app_backup(output)
@@ -12326,6 +12482,7 @@ def backup_now():
 
 
 @app.route("/backup/files/<name>")
+@requires_prices
 def backup_download(name):
     if not (name.startswith(BACKUP_PREFIX) and name.endswith(".zip")) or os.path.basename(name) != name:
         return Response("Not found", status=404)
@@ -12360,6 +12517,7 @@ def export_period_summary_xlsx(period_key):
 @app.route("/jobs/export.xlsx")
 def export_jobs_xlsx():
     rows = load_jobs()
+    prices_shown = prices_lock.prices_visible()  # without the PIN the rates are left blank
     sheet_rows = [[
         "job_date",
         "customer",
@@ -12397,8 +12555,8 @@ def export_jobs_xlsx():
             row.get("customer_address_line_2", ""),
             row.get("customer_town", ""),
             row.get("customer_postcode", ""),
-            row.get("rate_per_ton", ""),
-            row.get("vat_rate", ""),
+            row.get("rate_per_ton", "") if prices_shown else "",
+            row.get("vat_rate", "") if prices_shown else "",
             row.get("customer_master_match", ""),
             row.get("created_ts", ""),
             row.get("updated_ts", ""),
