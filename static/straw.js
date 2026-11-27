@@ -40,9 +40,9 @@ function collectElements() {
   setUpRememberedFields();
 }
 
-// Remembered fields: a dropdown of what was used before (like Crop / variety), with "＋ Add new" to type a new one.
-// The text input stays the real value; the dropdown fills it. Call combos[id].refresh() after setting the input.
-const NEW_CHOICE = '__new__';
+// Remembered fields: type into the box and the list below filters to match; tap ▾ to see every option.
+// Anything new that is typed is saved with the load and appears in the list next time.
+// Call refreshCombo(id) after setting the input from code (it only matters while the list is open).
 const combos = {};
 
 function uniqueValues(values) {
@@ -70,7 +70,12 @@ function loadValues(key, customerFirst = false) {
 
 const sortedNames = (values) => uniqueValues(values).sort((a, b) => a.localeCompare(b, 'en', { sensitivity: 'base' }));
 
+function cropOptions() {
+  try { return JSON.parse(document.getElementById('strawCrops')?.textContent || '[]'); } catch (error) { return []; }
+}
+
 const REMEMBERED = {
+  deliveryCrop: () => uniqueValues([...cropOptions(), ...state.loads.map((load) => load.crop)]),
   deliveryCustomer: () => sortedNames(state.customers),
   deliveryFarm: () => loadValues('farm', true),
   deliveryRegistration: () => loadValues('registration').filter((reg) => reg !== 'NOT RECORDED'),
@@ -89,50 +94,96 @@ function setUpRememberedFields() {
 
 function makeCombo(input, values) {
   const noun = input.dataset.remember || 'one';
-  const required = input.required;
-  const select = document.createElement('select');
-  select.id = `${input.id}Choice`;
-  select.className = 'remember-select';
+  const wrap = document.createElement('div');
+  wrap.className = 'combo';
+  input.before(wrap);
   input.removeAttribute('list');
-  input.classList.add('remember-new');
-  input.placeholder = `Type the new ${noun}`;
-  input.before(select);
-  const showInput = (show) => {
-    input.hidden = !show;
-    input.required = required && show;
-    select.required = required && !show;
-  };
-  const combo = {
-    refresh() {
-      const options = values();
-      const current = input.value.trim();
-      const match = options.find((value) => value.toLowerCase() === current.toLowerCase());
-      if (current && !match) options.unshift(current);
-      select.replaceChildren(
-        new Option(`Choose ${noun}`, ''),
-        ...options.map((value) => new Option(value, value)),
-        new Option(`＋ Add new ${noun}`, NEW_CHOICE)
-      );
-      select.value = current ? (match || current) : '';
-      if (current) input.value = select.value;
-      if (!options.length && !current) { select.value = NEW_CHOICE; showInput(true); select.hidden = true; return; }
-      select.hidden = false;
-      showInput(false);
-    }
-  };
-  select.addEventListener('change', () => {
-    if (select.value === NEW_CHOICE) {
-      input.value = '';
-      showInput(true);
-      input.focus();
-    } else {
-      input.value = select.value;
-      showInput(false);
-    }
+  input.setAttribute('autocomplete', 'off');
+  input.setAttribute('role', 'combobox');
+  input.setAttribute('aria-autocomplete', 'list');
+  input.setAttribute('aria-expanded', 'false');
+  if (!input.placeholder) input.placeholder = `Type or choose ${noun}`;
+  const toggle = document.createElement('button');
+  toggle.type = 'button';
+  toggle.className = 'combo-toggle';
+  toggle.tabIndex = -1;
+  toggle.setAttribute('aria-label', `Show every ${noun}`);
+  toggle.textContent = '▾';
+  const list = document.createElement('ul');
+  list.className = 'combo-list';
+  list.id = `${input.id}Options`;
+  list.setAttribute('role', 'listbox');
+  list.hidden = true;
+  input.setAttribute('aria-controls', list.id);
+  wrap.append(input, toggle, list);
+
+  let active = -1;
+  let shown = [];
+  const close = () => { list.hidden = true; input.setAttribute('aria-expanded', 'false'); active = -1; };
+  const pick = (value) => {
+    input.value = value;
+    close();
     input.dispatchEvent(new Event('change', { bubbles: true }));
+  };
+  const open = (showAll = false) => {
+    const typed = input.value.trim().toLowerCase();
+    const options = values();
+    shown = showAll || !typed ? options : options.filter((value) => value.toLowerCase().includes(typed));
+    const exact = options.some((value) => value.toLowerCase() === typed);
+    const items = shown.map((value, index) => {
+      const item = document.createElement('li');
+      item.setAttribute('role', 'option');
+      item.className = 'combo-option';
+      item.dataset.index = index;
+      item.textContent = value;
+      return item;
+    });
+    if (typed && !exact) {
+      const note = document.createElement('li');
+      note.className = 'combo-note';
+      note.textContent = `New ${noun}: "${input.value.trim()}" will be remembered when saved`;
+      items.push(note);
+    } else if (!items.length) {
+      const note = document.createElement('li');
+      note.className = 'combo-note';
+      note.textContent = `Nothing saved yet. Type a ${noun} and it will be remembered.`;
+      items.push(note);
+    }
+    list.replaceChildren(...items);
+    active = -1;
+    list.hidden = false;
+    input.setAttribute('aria-expanded', 'true');
+  };
+  const highlight = (index) => {
+    const options = list.querySelectorAll('.combo-option');
+    if (!options.length) return;
+    active = (index + options.length) % options.length;
+    options.forEach((option, i) => option.classList.toggle('is-active', i === active));
+    options[active].scrollIntoView({ block: 'nearest' });
+  };
+
+  input.addEventListener('focus', () => open());
+  input.addEventListener('input', () => open());
+  input.addEventListener('blur', () => setTimeout(close, 150));
+  input.addEventListener('keydown', (event) => {
+    if (event.key === 'ArrowDown') { event.preventDefault(); if (list.hidden) open(); highlight(active + 1); }
+    else if (event.key === 'ArrowUp') { event.preventDefault(); highlight(active - 1); }
+    else if (event.key === 'Enter' && !list.hidden && active >= 0) { event.preventDefault(); pick(shown[active]); }
+    else if (event.key === 'Escape' && !list.hidden) { event.preventDefault(); event.stopPropagation(); close(); }
   });
-  combo.refresh();
-  return combo;
+  // pointerdown + preventDefault keeps the keyboard and focus in the box while an option is tapped
+  list.addEventListener('pointerdown', (event) => {
+    event.preventDefault();
+    const option = event.target.closest('.combo-option');
+    if (option) pick(shown[Number(option.dataset.index)]);
+  });
+  toggle.addEventListener('pointerdown', (event) => event.preventDefault());
+  toggle.addEventListener('click', () => {
+    if (!list.hidden) { close(); return; }
+    input.focus({ preventScroll: true });
+    open(true);
+  });
+  return { refresh() { if (!list.hidden) open(); }, close };
 }
 
 function refreshCombo(id) {
@@ -635,12 +686,10 @@ function openDeliveryDialog(deliveryId = null) {
   els.deliveryId.value = delivery ? delivery.id : '';
   els.deliveryCustomer.value = delivery ? delivery.customer || '' : '';
   els.deliveryFarm.value = delivery ? delivery.farm || '' : '';
-  const crop = delivery ? delivery.crop || '' : '';
-  if (crop && !Array.from(els.deliveryCrop.options).some((option) => option.value === crop)) els.deliveryCrop.add(new Option(crop, crop));
-  els.deliveryCrop.value = crop;
+  els.deliveryCrop.value = delivery ? delivery.crop || '' : '';
   els.deliveryRegistration.value = delivery ? delivery.registration || '' : '';
   els.deliveryLoadedBy.value = delivery ? delivery.loaded_by || '' : '';
-  ['deliveryCustomer', 'deliveryFarm', 'deliveryRegistration', 'deliveryLoadedBy'].forEach(refreshCombo);
+  Object.values(combos).forEach((combo) => combo.close());
   els.deliveryDateTime.value = delivery ? `${delivery.delivery_date || ''}T${delivery.delivery_time || ''}` : localDateTimeValue();
   els.deliveryBales.value = delivery ? delivery.bale_total : '';
   els.deliveryWeight.value = delivery ? delivery.weight_total || '' : '';
@@ -699,7 +748,7 @@ async function saveDeliveryFromForm(event) {
   const payload = {
     customer: els.deliveryCustomer.value.trim(),
     farm: els.deliveryFarm.value.trim(),
-    crop: els.deliveryCrop.value,
+    crop: els.deliveryCrop.value.trim(),
     registration: els.deliveryRegistration.value.trim(),
     loaded_by: els.deliveryLoadedBy.value.trim(),
     weight_to_follow: els.deliveryWeightToFollow.checked,
@@ -742,7 +791,6 @@ function openFieldDialog(fieldId = null) {
   els.fieldId.value = field ? field.id : '';
   els.fieldCustomer.value = field ? field.customer || '' : '';
   els.fieldFarm.value = field ? field.farm || '' : '';
-  ['fieldCustomer', 'fieldFarm'].forEach(refreshCombo);
   els.fieldName.value = field ? field.name || '' : '';
   els.fieldHectares.value = field ? field.hectares || '' : '';
   els.fieldBales.value = field ? field.bales || '' : '';

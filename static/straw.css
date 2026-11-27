@@ -213,7 +213,14 @@ dialog::backdrop { background: rgba(10, 24, 16, 0.45); }
 .delivery-actions > button { padding-left: 8px; padding-right: 8px; white-space: nowrap; }
 
 /* Remembered fields: a dropdown of names used before, with "＋ Add new" to type one in. */
-.remember-new { margin-top: 2px; }
+.combo { position: relative; }
+.combo input { padding-right: 44px; }
+.combo-toggle { position:absolute; top:0; right:0; width:44px; height:100%; border:0; background:none; color:var(--muted); font-size:1.1rem; cursor:pointer; }
+.combo-list { position:absolute; z-index:20; left:0; right:0; top:calc(100% + 4px); max-height:220px; overflow-y:auto; margin:0; padding:4px; list-style:none; background:#fff; border:1px solid var(--line); border-radius:12px; box-shadow:0 12px 24px rgba(15,38,25,0.18); font-weight:500; }
+.combo-list[hidden] { display:none; }
+.combo-option { padding:11px 12px; border-radius:8px; cursor:pointer; }
+.combo-option:hover, .combo-option.is-active { background:#eef4ef; }
+.combo-note { padding:10px 12px; color:var(--muted); font-size:0.88rem; }
 .check-row { display:flex; align-items:center; gap:10px; font-weight:600; }
 .check-row input { width:22px; height:22px; flex:0 0 auto; padding:0; accent-color: var(--green, #2f6b3a); }
 .check-row[hidden] { display:none; }

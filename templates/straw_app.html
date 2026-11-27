@@ -255,10 +255,8 @@
         </label>
         <label>
           Crop / variety
-          <select id="deliveryCrop">
-            <option value="">Choose crop / variety</option>
-            {% for crop in crops %}<option value="{{ crop }}">{{ crop }}</option>{% endfor %}
-          </select>
+          <input id="deliveryCrop" maxlength="60" data-remember="crop / variety">
+          <script type="application/json" id="strawCrops">{{ crops|list|tojson }}</script>
         </label>
         <label>
           <span>Lorry or trailer registration <span class="optional-label">(optional)</span></span>
