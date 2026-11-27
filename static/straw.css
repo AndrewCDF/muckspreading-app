@@ -233,3 +233,11 @@ html body .delivery-dialog-actions #deleteDeliveryButton:active { transform: tra
 .charge-basis legend { width:100%; margin-bottom:6px; padding:0; font-weight:600; }
 .delivery-total-column { display:grid; gap:10px; align-content:start; }
 .charge-basis legend.visually-hidden, .visually-hidden { position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap; }
+/* Bale total and Weight total at half width, with their tick boxes beside them. */
+.delivery-totals { grid-template-columns: 1fr; }
+.delivery-total-column { grid-template-columns: minmax(0,1fr) minmax(0,1fr); column-gap: 14px; align-items: end; }
+.delivery-total-column > label:first-child { grid-column: 1; }
+.delivery-total-column .charge-basis { flex-direction: column; gap: 6px; padding-bottom: 2px; }
+.delivery-total-column .charge-basis, .delivery-total-column > .check-row { grid-column: 2; align-self: end; min-height: 46px; justify-content: center; }
+.delivery-total-column > .check-row { display:flex; }
+.delivery-total-column > .check-row[hidden] { display:none; }
