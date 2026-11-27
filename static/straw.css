@@ -231,3 +231,5 @@ html body .delivery-dialog-actions #deleteDeliveryButton:active { transform: tra
 .bales-split { display:block; margin-top:4px; color: var(--muted); font-size:0.85rem; font-weight:600; }
 .charge-basis { display:flex; flex-wrap:wrap; gap:8px 22px; margin:0; padding:0; border:0; }
 .charge-basis legend { width:100%; margin-bottom:6px; padding:0; font-weight:600; }
+.delivery-total-column { display:grid; gap:10px; align-content:start; }
+.charge-basis legend.visually-hidden, .visually-hidden { position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap; }
