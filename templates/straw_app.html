@@ -284,8 +284,13 @@
         </div>
         <label class="check-row" id="deliveryWeightToFollowRow">
           <input id="deliveryWeightToFollow" type="checkbox">
-          <span>Weight to follow: I'll add the weight later</span>
+          <span>Weight to follow</span>
         </label>
+        <fieldset class="charge-basis">
+          <legend>Charged <span class="optional-label">(optional)</span></legend>
+          <label class="check-row"><input type="checkbox" name="charge_basis" value="bale" id="deliveryPerBale"><span>Per bale</span></label>
+          <label class="check-row"><input type="checkbox" name="charge_basis" value="ton" id="deliveryPerTon"><span>Per ton</span></label>
+        </fieldset>
         <p class="bale-weight-preview" id="deliveryBaleWeight" aria-live="polite"></p>
         <p class="form-status" id="deliveryStatus" role="status" aria-live="polite"></p>
         <div class="dialog-actions delivery-dialog-actions">

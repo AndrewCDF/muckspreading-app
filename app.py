@@ -9818,7 +9818,7 @@ def build_straw_multisheet_xlsx(state, field_rows):
     """Mirror the older Straw app export: fields, loads, stocktakes and movements."""
     sheets = [
         ("Fields", field_rows),
-        ("Loads Out", [["Use", "Date and Time", "Vehicle Reg", "Driver Name", "Farm / Location", "Crop / Variety", "Loaded / Delivered By", "Number of Bales", "Load Weight", "Invoiced", "Notes"]] + [["Load Out", "%s %s" % (x.get("delivery_date", ""), x.get("delivery_time", "")), x.get("registration", ""), x.get("customer", ""), x.get("farm", ""), x.get("crop", ""), x.get("loaded_by", ""), x.get("bale_total", ""), x.get("weight_total", "") or ("Awaiting weight" if x.get("weight_to_follow") else "No weight"), "Yes" if x.get("invoiced_at") else "No", ""] for x in state["loads"]]),
+        ("Loads Out", [["Use", "Date and Time", "Vehicle Reg", "Driver Name", "Farm / Location", "Crop / Variety", "Loaded / Delivered By", "Number of Bales", "Load Weight", "Charged", "Invoiced", "Notes"]] + [["Load Out", "%s %s" % (x.get("delivery_date", ""), x.get("delivery_time", "")), x.get("registration", ""), x.get("customer", ""), x.get("farm", ""), x.get("crop", ""), x.get("loaded_by", ""), x.get("bale_total", ""), x.get("weight_total", "") or ("Awaiting weight" if x.get("weight_to_follow") else "No weight"), {"bale": "Per bale", "ton": "Per ton"}.get(x.get("charge_basis", ""), ""), "Yes" if x.get("invoiced_at") else "No", ""] for x in state["loads"]]),
         ("Stocktakes", [["Date and Time", "Bales in Stock", "Notes"]] + [[x.get("date", ""), x.get("bales", ""), x.get("notes", "")] for x in state["stocktakes"]]),
         ("Stock Movements", [["Type", "Date and Time", "Customer / Source", "Number of Bales", "Stock Effect", "Notes"]] + [[x.get("type", ""), x.get("date", ""), x.get("customer", ""), x.get("bales", ""), x.get("bales", ""), x.get("notes", "")] for x in state["stockMovements"]]),
     ]
@@ -9996,6 +9996,8 @@ def straw_delivery_connection():
         connection.execute("ALTER TABLE straw_deliveries ADD COLUMN weight_to_follow INTEGER NOT NULL DEFAULT 1")
     if "loaded_by" not in {row[1] for row in connection.execute("PRAGMA table_info(straw_deliveries)").fetchall()}:
         connection.execute("ALTER TABLE straw_deliveries ADD COLUMN loaded_by TEXT NOT NULL DEFAULT ''")  # who loaded or delivered it
+    if "charge_basis" not in {row[1] for row in connection.execute("PRAGMA table_info(straw_deliveries)").fetchall()}:
+        connection.execute("ALTER TABLE straw_deliveries ADD COLUMN charge_basis TEXT NOT NULL DEFAULT ''")  # 'bale', 'ton', or blank if not chosen
     with connection:
         migrate_legacy_straw_loads(connection)
     connection.execute(
@@ -10086,6 +10088,9 @@ def straw_deliveries(delivery_id=None):
     crop = clean_name(payload.get("crop"))
     registration = clean_name(payload.get("registration")).upper()
     loaded_by = clean_name(payload.get("loaded_by"))
+    charge_basis = str(payload.get("charge_basis", "") or "").strip().lower()
+    if charge_basis not in ("", "bale", "ton"):
+        return jsonify(error="Choose per bale or per ton."), 400
     delivery_date = str(payload.get("delivery_date", "") or "").strip()
     delivery_time = str(payload.get("delivery_time", "") or "").strip()
     weight_total = str(payload.get("weight_total", "") or "").strip()
@@ -10124,7 +10129,7 @@ def straw_deliveries(delivery_id=None):
         return jsonify(error="Reopen this delivered load before saving it again."), 400
 
     weight_to_follow = 0 if weight_total else (1 if payload.get("weight_to_follow", True) else 0)  # left out = older page: keep waiting
-    values = (customer, farm, crop, registration, loaded_by, delivery_date, delivery_time, bale_total, weight_total, weight_to_follow)
+    values = (customer, farm, crop, registration, loaded_by, delivery_date, delivery_time, bale_total, weight_total, weight_to_follow, charge_basis)
     connection = straw_delivery_connection()
     try:
         with connection:
@@ -10132,13 +10137,13 @@ def straw_deliveries(delivery_id=None):
             save_straw_customer(connection, customer)
             if delivery_id is None:
                 cursor = connection.execute(
-                    "INSERT INTO straw_deliveries (customer, farm, crop, registration, loaded_by, delivery_date, delivery_time, bale_total, weight_total, weight_to_follow, version, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?)",
+                    "INSERT INTO straw_deliveries (customer, farm, crop, registration, loaded_by, delivery_date, delivery_time, bale_total, weight_total, weight_to_follow, charge_basis, version, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?)",
                     values + (updated_at,),
                 )
                 delivery_id = cursor.lastrowid
             else:
                 cursor = connection.execute(
-                    "UPDATE straw_deliveries SET customer=?, farm=?, crop=?, registration=?, loaded_by=?, delivery_date=?, delivery_time=?, bale_total=?, weight_total=?, weight_to_follow=?, version=version+1, updated_at=? WHERE id=? AND version=?",
+                    "UPDATE straw_deliveries SET customer=?, farm=?, crop=?, registration=?, loaded_by=?, delivery_date=?, delivery_time=?, bale_total=?, weight_total=?, weight_to_follow=?, charge_basis=?, version=version+1, updated_at=? WHERE id=? AND version=?",
                     values + (updated_at, delivery_id, payload["version"]),
                 )
                 if cursor.rowcount != 1:

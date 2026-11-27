@@ -229,3 +229,5 @@ html body .delivery-dialog-actions #deleteDeliveryButton:active { transform: tra
 .delivery-dialog-actions #deleteDeliveryButton[hidden] + #saveDeliveryButton { grid-column: 1 / -1; }
 .delivery-loaded-by { color: var(--muted); }
 .bales-split { display:block; margin-top:4px; color: var(--muted); font-size:0.85rem; font-weight:600; }
+.charge-basis { display:flex; flex-wrap:wrap; gap:8px 22px; margin:0; padding:0; border:0; }
+.charge-basis legend { width:100%; margin-bottom:6px; padding:0; font-weight:600; }

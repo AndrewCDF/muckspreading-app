@@ -29,7 +29,7 @@ function collectElements() {
     'fieldName', 'fieldHectares', 'fieldBales', 'fieldMoisture', 'fieldCrop', 'fieldPhoto', 'photoPreview',
     'deleteFieldButton', 'partCompleteButton', 'completeFieldButton', 'addDeliveryButton', 'recentDeliveries',
     'deliveryDialog', 'deliveryForm', 'deliveryDialogTitle', 'closeDeliveryDialogButton', 'deliveryId',
-    'deliveryCustomer', 'deliveryFarm', 'deliveryCrop', 'deliveryRegistration', 'deliveryLoadedBy', 'deliveryWeightToFollow', 'deliveryWeightToFollowRow', 'deleteDeliveryButton', 'deliveryDateTime', 'deliveryBales', 'deliveryWeight', 'deliveryBaleWeight',
+    'deliveryCustomer', 'deliveryFarm', 'deliveryCrop', 'deliveryRegistration', 'deliveryLoadedBy', 'deliveryWeightToFollow', 'deliveryWeightToFollowRow', 'deleteDeliveryButton', 'deliveryPerBale', 'deliveryPerTon', 'deliveryDateTime', 'deliveryBales', 'deliveryWeight', 'deliveryBaleWeight',
     'loadsList', 'loadsCount', 'loadsBales', 'loadsWeight', 'loadsAverage',
     'deliveryStatus', 'saveDeliveryButton', 'stocktakeDialog', 'stocktakeForm', 'closeStocktakeButton',
     'stocktakeDate', 'stocktakeBales', 'stocktakeNotes', 'stockMovementDialog', 'stockMovementForm',
@@ -158,6 +158,10 @@ function bindEvents() {
   els.deliveryCustomer.addEventListener('change', () => refreshCombo('deliveryFarm'));
   els.deleteDeliveryButton.addEventListener('click', deleteCurrentDelivery);
   els.deliveryWeight.addEventListener('input', updateWeightToFollow);
+  // Per bale / per ton: one or the other (tick again to clear).
+  [els.deliveryPerBale, els.deliveryPerTon].forEach((box) => box.addEventListener('change', () => {
+    if (box.checked) [els.deliveryPerBale, els.deliveryPerTon].forEach((other) => { if (other !== box) other.checked = false; });
+  }));
   document.querySelectorAll('[data-loads-filter]').forEach((button) => {
     button.addEventListener('click', () => { loadsFilter = button.dataset.loadsFilter; renderLoadsPage(); });
   });
@@ -312,7 +316,8 @@ function deliveryCards(deliveries) {
       <div>${[
         `${Number(delivery.bale_total || 0)} bales`,
         delivery.crop ? escapeHtml(delivery.crop) : '',
-        delivery.weight_total ? `Weight: ${escapeHtml(formatKg(delivery.weight_total))}` : (awaitingWeight(delivery) ? '<strong class="awaiting-weight">Awaiting weight</strong>' : '')
+        delivery.weight_total ? `Weight: ${escapeHtml(formatKg(delivery.weight_total))}` : (awaitingWeight(delivery) ? '<strong class="awaiting-weight">Awaiting weight</strong>' : ''),
+        { bale: 'Per bale', ton: 'Per ton' }[delivery.charge_basis] || ''
       ].filter(Boolean).join(' · ')}</div>
       ${kgPerBale(delivery.weight_total, delivery.bale_total) ? `<div class="bale-weight">${escapeHtml(formatKg(kgPerBale(delivery.weight_total, delivery.bale_total)))} per bale</div>` : ''}
       <div class="dialog-actions delivery-actions">
@@ -641,6 +646,8 @@ function openDeliveryDialog(deliveryId = null) {
   els.deliveryWeight.value = delivery ? delivery.weight_total || '' : '';
   els.deliveryWeightToFollow.checked = delivery ? awaitingWeight(delivery) : false;
   els.deleteDeliveryButton.hidden = !delivery;
+  els.deliveryPerBale.checked = Boolean(delivery && delivery.charge_basis === 'bale');
+  els.deliveryPerTon.checked = Boolean(delivery && delivery.charge_basis === 'ton');
   els.deliveryDialogTitle.textContent = delivery ? 'Edit Load Out' : 'Log Load Out';
   els.saveDeliveryButton.textContent = delivery ? 'Save Changes' : 'Save Load Out';
   els.deliveryStatus.textContent = '';
@@ -695,6 +702,7 @@ async function saveDeliveryFromForm(event) {
     registration: els.deliveryRegistration.value.trim(),
     loaded_by: els.deliveryLoadedBy.value.trim(),
     weight_to_follow: els.deliveryWeightToFollow.checked,
+    charge_basis: els.deliveryPerBale.checked ? 'bale' : (els.deliveryPerTon.checked ? 'ton' : ''),
     delivery_date: deliveryDate || '',
     delivery_time: deliveryTime || '',
     bale_total: els.deliveryBales.value,

@@ -89,6 +89,15 @@ class StrawDeliveryTests(unittest.TestCase):
         self.assertIn('id="deliveryWeightToFollow"', page)
         self.assertIn('id="deleteDeliveryButton"', page)
 
+    def test_a_load_can_be_charged_per_bale_or_per_ton(self):
+        load = self.client.post("/api/straw/deliveries", json=dict(self.delivery, charge_basis="ton")).get_json()["delivery"]
+        self.assertEqual(load["charge_basis"], "ton")
+        load["charge_basis"] = "bale"
+        self.assertEqual(self.client.put("/api/straw/deliveries/%s" % load["id"], json=load).get_json()["delivery"]["charge_basis"], "bale")
+        self.assertEqual(self.client.post("/api/straw/deliveries", json=self.delivery).get_json()["delivery"]["charge_basis"], "")
+        self.assertEqual(self.client.post("/api/straw/deliveries", json=dict(self.delivery, charge_basis="kg")).status_code, 400)
+        self.assertIn('id="deliveryPerTon"', self.client.get("/straw").get_data(as_text=True))
+
     def test_a_load_out_can_be_deleted(self):
         load = self.client.post("/api/straw/deliveries", json=self.delivery).get_json()["delivery"]
         self.assertEqual(self.client.delete("/api/straw/deliveries/%s" % load["id"]).status_code, 200)
