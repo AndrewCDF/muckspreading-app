@@ -69,6 +69,32 @@ class StrawDeliveryTests(unittest.TestCase):
         book = __import__("zipfile").ZipFile(__import__("io").BytesIO(self.client.get("/straw/export.xlsx").data))
         self.assertIn("Crop / Variety", "".join(book.read(n).decode("utf-8", "ignore") for n in book.namelist() if n.startswith("xl/")))
 
+    def test_a_load_can_be_marked_as_never_having_a_weight(self):
+        older_page = self.client.post("/api/straw/deliveries", json=self.delivery).get_json()["delivery"]
+        self.assertEqual(older_page["weight_to_follow"], 1)  # a page that does not send the tick keeps waiting for a weight
+        no_weight = self.client.post("/api/straw/deliveries", json=dict(self.delivery, weight_to_follow=False)).get_json()["delivery"]
+        self.assertEqual(no_weight["weight_to_follow"], 0)
+        weighed = self.client.post("/api/straw/deliveries", json=dict(self.delivery, weight_total="20", weight_to_follow=True)).get_json()["delivery"]
+        self.assertEqual(weighed["weight_to_follow"], 0)
+        no_weight["weight_to_follow"] = True
+        self.assertEqual(self.client.put("/api/straw/deliveries/%s" % no_weight["id"], json=no_weight).get_json()["delivery"]["weight_to_follow"], 1)
+
+    def test_a_load_has_an_optional_loaded_or_delivered_by(self):
+        load = self.client.post("/api/straw/deliveries", json=dict(self.delivery, loaded_by="  Tom  ")).get_json()["delivery"]
+        self.assertEqual(load["loaded_by"], "Tom")
+        self.assertEqual(self.client.post("/api/straw/deliveries", json=self.delivery).get_json()["delivery"]["loaded_by"], "")
+        self.assertEqual(self.client.post("/api/straw/deliveries", json=dict(self.delivery, loaded_by="x" * 81)).status_code, 400)
+        page = self.client.get("/straw").get_data(as_text=True)
+        self.assertIn('id="deliveryLoadedBy"', page)
+        self.assertIn('id="deliveryWeightToFollow"', page)
+        self.assertIn('id="deleteDeliveryButton"', page)
+
+    def test_a_load_out_can_be_deleted(self):
+        load = self.client.post("/api/straw/deliveries", json=self.delivery).get_json()["delivery"]
+        self.assertEqual(self.client.delete("/api/straw/deliveries/%s" % load["id"]).status_code, 200)
+        self.assertEqual(self.client.get("/api/straw/deliveries").get_json()["deliveries"], [])
+        self.assertEqual(self.client.delete("/api/straw/deliveries/%s" % load["id"]).status_code, 404)
+
     def test_a_load_can_be_marked_invoiced_and_back(self):
         load = self.client.post("/api/straw/deliveries", json=self.delivery).get_json()["delivery"]
         self.assertEqual(load["invoiced_at"], "")
@@ -122,7 +148,7 @@ class StrawDeliveryTests(unittest.TestCase):
         self.assertIn(b'Recent Loads Out', page.data)
         self.assertIn(b'Log Load Out', page.data)
         self.assertIn(b'id="deliveryDateTime" type="datetime-local"', page.data)
-        self.assertIn(b'id="straw-customers"', page.data)
+        self.assertIn(b'data-remember="customer"', page.data)  # customers are a remembered dropdown
         self.assertNotIn(b'id="settings-customers"', page.data)
         self.assertNotIn(b'id="delivery-customers"', page.data)
         self.assertNotIn(b'Add load removed', page.data)

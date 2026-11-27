@@ -29,14 +29,114 @@ function collectElements() {
     'fieldName', 'fieldHectares', 'fieldBales', 'fieldMoisture', 'fieldCrop', 'fieldPhoto', 'photoPreview',
     'deleteFieldButton', 'partCompleteButton', 'completeFieldButton', 'addDeliveryButton', 'recentDeliveries',
     'deliveryDialog', 'deliveryForm', 'deliveryDialogTitle', 'closeDeliveryDialogButton', 'deliveryId',
-    'deliveryCustomer', 'deliveryFarm', 'deliveryCrop', 'deliveryRegistration', 'deliveryDateTime', 'deliveryBales', 'deliveryWeight', 'deliveryBaleWeight',
+    'deliveryCustomer', 'deliveryFarm', 'deliveryCrop', 'deliveryRegistration', 'deliveryLoadedBy', 'deliveryWeightToFollow', 'deliveryWeightToFollowRow', 'deleteDeliveryButton', 'deliveryDateTime', 'deliveryBales', 'deliveryWeight', 'deliveryBaleWeight',
     'loadsList', 'loadsCount', 'loadsBales', 'loadsWeight', 'loadsAverage',
     'deliveryStatus', 'saveDeliveryButton', 'stocktakeDialog', 'stocktakeForm', 'closeStocktakeButton',
     'stocktakeDate', 'stocktakeBales', 'stocktakeNotes', 'stockMovementDialog', 'stockMovementForm',
     'stockMovementDialogTitle', 'closeStockMovementButton', 'stockMovementId', 'stockMovementType',
     'stockMovementDate', 'stockMovementCustomer', 'stockMovementBales', 'stockMovementNotes',
-    'deleteStockMovementButton', 'straw-customers'
+    'deleteStockMovementButton'
   ].forEach((id) => { els[id] = document.getElementById(id); });
+  setUpRememberedFields();
+}
+
+// Remembered fields: a dropdown of what was used before (like Crop / variety), with "＋ Add new" to type a new one.
+// The text input stays the real value; the dropdown fills it. Call combos[id].refresh() after setting the input.
+const NEW_CHOICE = '__new__';
+const combos = {};
+
+function uniqueValues(values) {
+  const seen = new Set();
+  const out = [];
+  values.forEach((value) => {
+    const text = String(value || '').trim();
+    if (text && !seen.has(text.toLowerCase())) { seen.add(text.toLowerCase()); out.push(text); }
+  });
+  return out;
+}
+
+function settingsFarms() {
+  try { return JSON.parse(document.getElementById('settingsFarms')?.textContent || '[]'); } catch (error) { return []; }
+}
+
+function loadValues(key, customerFirst = false) {
+  let loads = [...state.loads];
+  if (customerFirst) {
+    const customer = els.deliveryCustomer.value.trim().toLowerCase();
+    loads = loads.sort((a, b) => Number((b.customer || '').toLowerCase() === customer) - Number((a.customer || '').toLowerCase() === customer));
+  }
+  return uniqueValues(loads.map((load) => load[key]));
+}
+
+const sortedNames = (values) => uniqueValues(values).sort((a, b) => a.localeCompare(b, 'en', { sensitivity: 'base' }));
+
+const REMEMBERED = {
+  deliveryCustomer: () => sortedNames(state.customers),
+  deliveryFarm: () => loadValues('farm', true),
+  deliveryRegistration: () => loadValues('registration').filter((reg) => reg !== 'NOT RECORDED'),
+  deliveryLoadedBy: () => sortedNames(state.loads.map((load) => load.loaded_by)),
+  fieldCustomer: () => sortedNames(state.customers),
+  fieldFarm: () => sortedNames([...settingsFarms(), ...state.fields.map((field) => field.farm)]),
+  stockMovementCustomer: () => sortedNames(['Ducks at home', ...state.customers])
+};
+
+function setUpRememberedFields() {
+  Object.entries(REMEMBERED).forEach(([id, values]) => {
+    const input = els[id] || document.getElementById(id);
+    if (input) combos[id] = makeCombo(input, values);
+  });
+}
+
+function makeCombo(input, values) {
+  const noun = input.dataset.remember || 'one';
+  const required = input.required;
+  const select = document.createElement('select');
+  select.id = `${input.id}Choice`;
+  select.className = 'remember-select';
+  input.removeAttribute('list');
+  input.classList.add('remember-new');
+  input.placeholder = `Type the new ${noun}`;
+  input.before(select);
+  const showInput = (show) => {
+    input.hidden = !show;
+    input.required = required && show;
+    select.required = required && !show;
+  };
+  const combo = {
+    refresh() {
+      const options = values();
+      const current = input.value.trim();
+      const match = options.find((value) => value.toLowerCase() === current.toLowerCase());
+      if (current && !match) options.unshift(current);
+      select.replaceChildren(
+        new Option(`Choose ${noun}`, ''),
+        ...options.map((value) => new Option(value, value)),
+        new Option(`＋ Add new ${noun}`, NEW_CHOICE)
+      );
+      select.value = current ? (match || current) : '';
+      if (current) input.value = select.value;
+      if (!options.length && !current) { select.value = NEW_CHOICE; showInput(true); select.hidden = true; return; }
+      select.hidden = false;
+      showInput(false);
+    }
+  };
+  select.addEventListener('change', () => {
+    if (select.value === NEW_CHOICE) {
+      input.value = '';
+      showInput(true);
+      input.focus();
+    } else {
+      input.value = select.value;
+      showInput(false);
+    }
+    input.dispatchEvent(new Event('change', { bubbles: true }));
+  });
+  combo.refresh();
+  return combo;
+}
+
+function refreshCombo(id) {
+  if (combos[id]) combos[id].refresh();
 }
 
 function bindEvents() {
@@ -55,7 +155,9 @@ function bindEvents() {
   els.addDeliveryButton.addEventListener('click', () => openDeliveryDialog());
   els.deliveryForm.addEventListener('submit', saveDeliveryFromForm);
   els.deliveryBales.addEventListener('input', updateDeliveryBaleWeight);
-  els.deliveryCustomer.addEventListener('change', fillLoadFarmSuggestions);
+  els.deliveryCustomer.addEventListener('change', () => refreshCombo('deliveryFarm'));
+  els.deleteDeliveryButton.addEventListener('click', deleteCurrentDelivery);
+  els.deliveryWeight.addEventListener('input', updateWeightToFollow);
   document.querySelectorAll('[data-loads-filter]').forEach((button) => {
     button.addEventListener('click', () => { loadsFilter = button.dataset.loadsFilter; renderLoadsPage(); });
   });
@@ -206,7 +308,12 @@ function deliveryCards(deliveries) {
       <div><strong>${escapeHtml(delivery.customer)}</strong>${delivery.registration ? `<span class="delivery-reg">${escapeHtml(delivery.registration)}</span>` : ''}</div>
       ${delivery.farm ? `<div class="delivery-farm">${escapeHtml(delivery.farm)}</div>` : ''}
       <div>${escapeHtml(formatDeliveryDate(delivery.delivery_date))} at ${escapeHtml(delivery.delivery_time)}</div>
-      <div>${Number(delivery.bale_total || 0)} bales · ${delivery.crop ? `${escapeHtml(delivery.crop)} · ` : ''}${delivery.weight_total ? `Weight: ${escapeHtml(formatKg(delivery.weight_total))}` : '<strong class="awaiting-weight">Awaiting weight</strong>'}</div>
+      ${delivery.loaded_by ? `<div class="delivery-loaded-by">Loaded / delivered by ${escapeHtml(delivery.loaded_by)}</div>` : ''}
+      <div>${[
+        `${Number(delivery.bale_total || 0)} bales`,
+        delivery.crop ? escapeHtml(delivery.crop) : '',
+        delivery.weight_total ? `Weight: ${escapeHtml(formatKg(delivery.weight_total))}` : (awaitingWeight(delivery) ? '<strong class="awaiting-weight">Awaiting weight</strong>' : '')
+      ].filter(Boolean).join(' · ')}</div>
       ${kgPerBale(delivery.weight_total, delivery.bale_total) ? `<div class="bale-weight">${escapeHtml(formatKg(kgPerBale(delivery.weight_total, delivery.bale_total)))} per bale</div>` : ''}
       <div class="dialog-actions delivery-actions">
         <button class="secondary-action" type="button" data-edit-delivery="${delivery.id}">Edit Load Out</button>
@@ -216,6 +323,11 @@ function deliveryCards(deliveries) {
       </div>
     </div>
   `).join('');
+}
+
+// A load waits for a weight only if it has none and was ticked "Weight to follow" (older loads count as ticked).
+function awaitingWeight(load) {
+  return !load.weight_total && Number(load.weight_to_follow ?? 1) === 1;
 }
 
 function bindDeliveryEditButtons(container) {
@@ -268,12 +380,20 @@ function renderLoadsPage() {
   const weighedBales = weighed.reduce((sum, load) => sum + Number(load.bale_total || 0), 0);
   els.loadsCount.textContent = loads.length.toLocaleString('en-GB');
   els.loadsBales.textContent = loads.reduce((sum, load) => sum + Number(load.bale_total || 0), 0).toLocaleString('en-GB');
+  // Under the total: hay (crop Hay) and straw (every other crop); loads with no crop chosen are shown on their own.
+  const balesOf = (test) => loads.filter(test).reduce((sum, load) => sum + Number(load.bale_total || 0), 0);
+  const hayBales = balesOf((load) => String(load.crop || '').trim().toLowerCase() === 'hay');
+  const noCropBales = balesOf((load) => !String(load.crop || '').trim());
+  const strawBales = balesOf((load) => { const crop = String(load.crop || '').trim().toLowerCase(); return crop && crop !== 'hay'; });
+  const split = document.getElementById('loadsBalesSplit');
+  if (split) split.textContent = [`Straw ${strawBales.toLocaleString('en-GB')}`, `Hay ${hayBales.toLocaleString('en-GB')}`, noCropBales ? `No crop ${noCropBales.toLocaleString('en-GB')}` : ''].filter(Boolean).join(' · ');
   els.loadsWeight.textContent = formatKg(weighedKg);
   els.loadsAverage.textContent = weighedBales > 0 ? formatKg(weighedKg / weighedBales) : '–';
   const shown = loads.filter((load) => {
     if (loadsFilter === 'all') return true;
     if (loadsFilter === 'uninvoiced') return !load.invoiced_at;
-    return (loadsFilter === 'weighed') === (Number(load.weight_total) > 0);
+    if (loadsFilter === 'awaiting') return awaitingWeight(load);
+    return Number(load.weight_total) > 0;
   });
   const empty = { all: 'No loads out recorded yet. Tap Log load out to add one.', awaiting: 'No loads are waiting for a weight.', weighed: 'No weighed loads yet.', uninvoiced: 'Every load out has been invoiced.' }[loadsFilter];
   els.loadsList.innerHTML = shown.length ? deliveryCards(shown) : `<div class="empty-state">${empty}</div>`;
@@ -289,7 +409,10 @@ function addCustomerLocally(customer) {
 }
 
 function renderStrawCustomers() {
-  els['straw-customers'].replaceChildren(...state.customers.map((customer) => new Option(customer, customer)));
+  ['deliveryCustomer', 'fieldCustomer', 'stockMovementCustomer'].forEach((id) => {
+    const dialog = els[id] && els[id].closest('dialog');
+    if (!dialog || !dialog.open) refreshCombo(id);  // never reset a dropdown while someone is filling it in
+  });
 }
 
 function rememberStrawCustomer(customer) {
@@ -380,8 +503,8 @@ function renderStock() {
   els.boughtInSinceStocktake.textContent = String(boughtIn);
   els.estimatedStock.textContent = latest ? String(Number(latest.bales || 0) + boughtIn - removedLoads - ducksAllocated) : 'No count';
 
-  const pendingLoads = state.loads.filter((load) => !load.weight_total);
-  const completedLoads = state.loads.filter((load) => load.weight_total);
+  const pendingLoads = state.loads.filter(awaitingWeight);
+  const completedLoads = state.loads.filter((load) => !awaitingWeight(load));
   els.pendingLoads.innerHTML = pendingLoads.length ? deliveryCards(pendingLoads) : '<div class="empty-state">No pending loads out.</div>';
   els.completedLoads.innerHTML = completedLoads.length ? deliveryCards(completedLoads) : '<div class="empty-state">No completed loads out.</div>';
   bindDeliveryEditButtons(els.pendingLoads);
@@ -459,12 +582,14 @@ function openStockMovementDialog(movement = null) {
   els.stockMovementDialogTitle.textContent = movement ? 'Edit Stock Movement' : 'Stock Movement';
   els.deleteStockMovementButton.hidden = !movement;
   updateStockMovementDefaults();
+  refreshCombo('stockMovementCustomer');
   els.stockMovementDialog.showModal();
 }
 
 function updateStockMovementDefaults() {
   if (els.stockMovementType.value === 'ducks' && !els.stockMovementCustomer.value.trim()) els.stockMovementCustomer.value = 'Ducks at home';
   if (els.stockMovementType.value === 'bought-in' && els.stockMovementCustomer.value.trim() === 'Ducks at home') els.stockMovementCustomer.value = '';
+  refreshCombo('stockMovementCustomer');
 }
 
 function saveStockMovement(event) {
@@ -505,35 +630,51 @@ function openDeliveryDialog(deliveryId = null) {
   els.deliveryId.value = delivery ? delivery.id : '';
   els.deliveryCustomer.value = delivery ? delivery.customer || '' : '';
   els.deliveryFarm.value = delivery ? delivery.farm || '' : '';
-  fillLoadFarmSuggestions();
   const crop = delivery ? delivery.crop || '' : '';
   if (crop && !Array.from(els.deliveryCrop.options).some((option) => option.value === crop)) els.deliveryCrop.add(new Option(crop, crop));
   els.deliveryCrop.value = crop;
   els.deliveryRegistration.value = delivery ? delivery.registration || '' : '';
+  els.deliveryLoadedBy.value = delivery ? delivery.loaded_by || '' : '';
+  ['deliveryCustomer', 'deliveryFarm', 'deliveryRegistration', 'deliveryLoadedBy'].forEach(refreshCombo);
   els.deliveryDateTime.value = delivery ? `${delivery.delivery_date || ''}T${delivery.delivery_time || ''}` : localDateTimeValue();
   els.deliveryBales.value = delivery ? delivery.bale_total : '';
   els.deliveryWeight.value = delivery ? delivery.weight_total || '' : '';
+  els.deliveryWeightToFollow.checked = delivery ? awaitingWeight(delivery) : false;
+  els.deleteDeliveryButton.hidden = !delivery;
   els.deliveryDialogTitle.textContent = delivery ? 'Edit Load Out' : 'Log Load Out';
   els.saveDeliveryButton.textContent = delivery ? 'Save Changes' : 'Save Load Out';
-  els.deliveryStatus.textContent = delivery && !delivery.weight_total ? 'Add the weight when it is sent to you.' : 'Weight can be left blank and added later.';
+  els.deliveryStatus.textContent = '';
   els.deliveryStatus.dataset.error = 'false';
+  updateWeightToFollow();
   updateDeliveryBaleWeight();
   els.deliveryDialog.showModal();
 }
 
-// Farm / location suggestions: the ones used before on loads out, this customer's first.
-function fillLoadFarmSuggestions() {
-  const list = document.getElementById('straw-load-farms');
-  if (!list) return;
-  const customer = els.deliveryCustomer.value.trim().toLowerCase();
-  const seen = new Set();
-  const ordered = [...state.loads].sort((a, b) => Number((b.customer || '').toLowerCase() === customer) - Number((a.customer || '').toLowerCase() === customer));
-  const farms = [];
-  ordered.forEach((load) => {
-    const farm = String(load.farm || '').trim();
-    if (farm && !seen.has(farm.toLowerCase())) { seen.add(farm.toLowerCase()); farms.push(farm); }
-  });
-  list.replaceChildren(...farms.map((farm) => new Option(farm, farm)));
+// The "Weight to follow" tick only matters while the weight is blank.
+function updateWeightToFollow() {
+  els.deliveryWeightToFollowRow.hidden = els.deliveryWeight.value.trim() !== '';
+}
+
+async function deleteCurrentDelivery() {
+  const existing = state.loads.find((item) => Number(item.id) === Number(els.deliveryId.value));
+  if (!existing) return;
+  const label = [existing.customer, `${Number(existing.bale_total || 0)} bales`, formatDeliveryDate(existing.delivery_date)].filter(Boolean).join(', ');
+  if (!window.confirm(`Delete this load out (${label})? This cannot be undone.`)) return;
+  els.deleteDeliveryButton.disabled = true;
+  try {
+    const response = await fetch(`/api/straw/deliveries/${existing.id}`, { method: 'DELETE' });
+    const result = await response.json();
+    if (!response.ok) throw new Error(result.error || 'Unable to delete this load out.');
+    state.loads = state.loads.filter((item) => Number(item.id) !== Number(existing.id));
+    saveState();
+    els.deliveryDialog.close();
+    render();
+  } catch (error) {
+    els.deliveryStatus.textContent = error.message;
+    els.deliveryStatus.dataset.error = 'true';
+  } finally {
+    els.deleteDeliveryButton.disabled = false;
+  }
 }
 
 function updateDeliveryBaleWeight() {
@@ -552,6 +693,8 @@ async function saveDeliveryFromForm(event) {
     farm: els.deliveryFarm.value.trim(),
     crop: els.deliveryCrop.value,
     registration: els.deliveryRegistration.value.trim(),
+    loaded_by: els.deliveryLoadedBy.value.trim(),
+    weight_to_follow: els.deliveryWeightToFollow.checked,
     delivery_date: deliveryDate || '',
     delivery_time: deliveryTime || '',
     bale_total: els.deliveryBales.value,
@@ -590,6 +733,7 @@ function openFieldDialog(fieldId = null) {
   els.fieldId.value = field ? field.id : '';
   els.fieldCustomer.value = field ? field.customer || '' : '';
   els.fieldFarm.value = field ? field.farm || '' : '';
+  ['fieldCustomer', 'fieldFarm'].forEach(refreshCombo);
   els.fieldName.value = field ? field.name || '' : '';
   els.fieldHectares.value = field ? field.hectares || '' : '';
   els.fieldBales.value = field ? field.bales || '' : '';

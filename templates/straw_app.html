@@ -95,6 +95,7 @@
             <article>
               <span>Bales out</span>
               <strong id="loadsBales">0</strong>
+              <small class="bales-split" id="loadsBalesSplit">Straw 0 · Hay 0</small>
             </article>
             <article>
               <span>Weighed total</span>
@@ -192,12 +193,12 @@
         <input type="hidden" id="fieldId">
         <label>
           Customer name
-          <input id="fieldCustomer" autocomplete="off" list="straw-customers">
+          <input id="fieldCustomer" autocomplete="off" data-remember="customer">
         </label>
         <label>
           Farm name
-          <input id="fieldFarm" autocomplete="off" list="settings-farms">
-          <datalist id="settings-farms">{% for farm in farms %}<option value="{{ farm }}"></option>{% endfor %}</datalist>
+          <input id="fieldFarm" autocomplete="off" data-remember="farm">
+          <script type="application/json" id="settingsFarms">{{ farms|list|tojson }}</script>
         </label>
         <label>
           Field name
@@ -246,11 +247,11 @@
         <input type="hidden" id="deliveryId">
         <label>
           Customer
-          <input id="deliveryCustomer" autocomplete="off" list="straw-customers" maxlength="160" required>
+          <input id="deliveryCustomer" autocomplete="off" maxlength="160" required data-remember="customer">
         </label>
         <label>
           <span>Farm name / location <span class="optional-label">(optional)</span></span>
-          <input id="deliveryFarm" autocomplete="off" list="straw-load-farms" maxlength="160" placeholder="e.g. Home Farm, Bergh Apton">
+          <input id="deliveryFarm" autocomplete="off" maxlength="160" placeholder="e.g. Home Farm, Bergh Apton" data-remember="farm / location">
         </label>
         <label>
           Crop / variety
@@ -261,7 +262,11 @@
         </label>
         <label>
           <span>Lorry or trailer registration <span class="optional-label">(optional)</span></span>
-          <input id="deliveryRegistration" autocomplete="off" maxlength="30" autocapitalize="characters">
+          <input id="deliveryRegistration" autocomplete="off" maxlength="30" autocapitalize="characters" data-remember="registration">
+        </label>
+        <label>
+          <span>Loaded / delivered by <span class="optional-label">(optional)</span></span>
+          <input id="deliveryLoadedBy" autocomplete="off" maxlength="80" autocapitalize="words" data-remember="name">
         </label>
         <label>
           Date and time
@@ -277,11 +282,16 @@
             <input id="deliveryWeight" type="number" min="0" step="0.01" inputmode="decimal" placeholder="Can be added later">
           </label>
         </div>
+        <label class="check-row" id="deliveryWeightToFollowRow">
+          <input id="deliveryWeightToFollow" type="checkbox">
+          <span>Weight to follow: I'll add the weight later</span>
+        </label>
         <p class="bale-weight-preview" id="deliveryBaleWeight" aria-live="polite"></p>
-        <p class="form-status" id="deliveryStatus" role="status" aria-live="polite">Weight can be left blank and added later.</p>
+        <p class="form-status" id="deliveryStatus" role="status" aria-live="polite"></p>
         <div class="dialog-actions">
           <button class="primary-button" id="saveDeliveryButton" type="submit">Save Load Out</button>
         </div>
+        <button class="danger-button delete-load-button" id="deleteDeliveryButton" type="button" hidden>Delete load out</button>
       </form>
     </dialog>
 
@@ -307,7 +317,7 @@
         <input id="stockMovementId" type="hidden">
         <label>Type<select id="stockMovementType"><option value="ducks">Ducks at home</option><option value="bought-in">Bought in</option></select></label>
         <label>Date and time<input id="stockMovementDate" type="datetime-local" required></label>
-        <label>Customer / source<input id="stockMovementCustomer" list="straw-customers" autocomplete="off"></label>
+        <label>Customer / source<input id="stockMovementCustomer" autocomplete="off" data-remember="customer / source"></label>
         <label>Number of bales<input id="stockMovementBales" type="number" min="1" step="1" inputmode="numeric" required></label>
         <label>Notes<textarea id="stockMovementNotes" rows="3"></textarea></label>
         <div class="dialog-actions">
@@ -317,8 +327,6 @@
       </form>
     </dialog>
 
-    <datalist id="straw-customers"></datalist>
-    <datalist id="straw-load-farms"></datalist>
 
     <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
     <script src="{{ url_for('static', filename='straw.js') }}"></script>
