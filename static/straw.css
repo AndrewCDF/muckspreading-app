@@ -219,7 +219,13 @@ dialog::backdrop { background: rgba(10, 24, 16, 0.45); }
 .check-row[hidden] { display:none; }
 /* Edit Load Out: Delete and Save side by side; Save fills the row when there is nothing to delete. */
 .delivery-dialog-actions { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
-.delivery-dialog-actions button { width:100%; margin:0; white-space:nowrap; }
+html body .delivery-dialog-actions button { width:100%; min-height:50px; margin:0; padding:12px 10px; border:0; border-radius:12px; font-size:1rem; font-weight:800; line-height:1.2; white-space:nowrap; }
+html body .delivery-dialog-actions #deleteDeliveryButton {
+  background: linear-gradient(180deg, #b8463a, #962c21);
+  box-shadow: 0 5px 0 #6e1f17, 0 10px 16px rgba(110, 31, 23, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.18);
+  transition: transform 0.12s ease, box-shadow 0.12s ease;
+}
+html body .delivery-dialog-actions #deleteDeliveryButton:active { transform: translateY(4px); box-shadow: 0 1px 0 #6e1f17, 0 3px 6px rgba(110, 31, 23, 0.25); }
 .delivery-dialog-actions #deleteDeliveryButton[hidden] + #saveDeliveryButton { grid-column: 1 / -1; }
 .delivery-loaded-by { color: var(--muted); }
 .bales-split { display:block; margin-top:4px; color: var(--muted); font-size:0.85rem; font-weight:600; }
