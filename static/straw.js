@@ -70,12 +70,7 @@ function loadValues(key, customerFirst = false) {
 
 const sortedNames = (values) => uniqueValues(values).sort((a, b) => a.localeCompare(b, 'en', { sensitivity: 'base' }));
 
-function cropOptions() {
-  try { return JSON.parse(document.getElementById('strawCrops')?.textContent || '[]'); } catch (error) { return []; }
-}
-
 const REMEMBERED = {
-  deliveryCrop: () => uniqueValues([...cropOptions(), ...state.loads.map((load) => load.crop)]),
   deliveryCustomer: () => sortedNames(state.customers),
   deliveryFarm: () => loadValues('farm', true),
   deliveryRegistration: () => loadValues('registration').filter((reg) => reg !== 'NOT RECORDED'),
@@ -686,7 +681,9 @@ function openDeliveryDialog(deliveryId = null) {
   els.deliveryId.value = delivery ? delivery.id : '';
   els.deliveryCustomer.value = delivery ? delivery.customer || '' : '';
   els.deliveryFarm.value = delivery ? delivery.farm || '' : '';
-  els.deliveryCrop.value = delivery ? delivery.crop || '' : '';
+  const crop = delivery ? delivery.crop || '' : '';
+  if (crop && !Array.from(els.deliveryCrop.options).some((option) => option.value === crop)) els.deliveryCrop.add(new Option(crop, crop));
+  els.deliveryCrop.value = crop;
   els.deliveryRegistration.value = delivery ? delivery.registration || '' : '';
   els.deliveryLoadedBy.value = delivery ? delivery.loaded_by || '' : '';
   Object.values(combos).forEach((combo) => combo.close());
@@ -748,7 +745,7 @@ async function saveDeliveryFromForm(event) {
   const payload = {
     customer: els.deliveryCustomer.value.trim(),
     farm: els.deliveryFarm.value.trim(),
-    crop: els.deliveryCrop.value.trim(),
+    crop: els.deliveryCrop.value,
     registration: els.deliveryRegistration.value.trim(),
     loaded_by: els.deliveryLoadedBy.value.trim(),
     weight_to_follow: els.deliveryWeightToFollow.checked,
