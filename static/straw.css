@@ -217,6 +217,9 @@ dialog::backdrop { background: rgba(10, 24, 16, 0.45); }
 .check-row { display:flex; align-items:center; gap:10px; font-weight:600; }
 .check-row input { width:22px; height:22px; flex:0 0 auto; padding:0; accent-color: var(--green, #2f6b3a); }
 .check-row[hidden] { display:none; }
-.delete-load-button { width:100%; margin-top:18px; }
+/* Edit Load Out: Delete and Save side by side; Save fills the row when there is nothing to delete. */
+.delivery-dialog-actions { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+.delivery-dialog-actions button { width:100%; margin:0; white-space:nowrap; }
+.delivery-dialog-actions #deleteDeliveryButton[hidden] + #saveDeliveryButton { grid-column: 1 / -1; }
 .delivery-loaded-by { color: var(--muted); }
 .bales-split { display:block; margin-top:4px; color: var(--muted); font-size:0.85rem; font-weight:600; }
