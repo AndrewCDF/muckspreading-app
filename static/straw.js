@@ -686,6 +686,7 @@ async function deleteCurrentDelivery() {
 
 function updateDeliveryBaleWeight() {
   const perBale = kgPerBale(els.deliveryWeight.value, els.deliveryBales.value);
+  if (!els.deliveryBaleWeight) return;  // the per-bale box was taken off the load out screen
   els.deliveryBaleWeight.textContent = perBale ? `${formatKg(perBale)} per bale` : 'Enter the bales and the weight in kg to see the weight per bale.';
   els.deliveryBaleWeight.classList.toggle('has-value', Boolean(perBale));
 }
